@@ -17,6 +17,11 @@ SR_N = 7  # Negative
 
 # Opcodes
 LDA_IMM = 0xA9
+LDX_IMM = 0xA2
+LDY_IMM = 0xA0
+TXS = 0x9A
+PHA = 0x48
+PLP = 0x28
 STA_ABS = 0x8D
 NOP = 0xEA
 JMP_ABS = 0x4C
@@ -133,6 +138,21 @@ async def test_reset_vector_basic(dut):
 
 
 @cocotb.test()
+async def test_warm_reset_discards_ldx(dut):
+    reset_addr = 0x8000
+    await setup_reset_test(dut, reset_addr, [LDX_IMM, 0, LDX_IMM, 0], cycles=4)
+    assert_x(dut, 0)
+
+    dut.i_reset_n.value = 0
+    await ClockCycles(dut.i_clk, 2)
+    dut.i_reset_n.value = 1
+    await ClockCycles(dut.i_clk, 9)
+
+    assert_pc(dut, reset_addr)
+    assert_x(dut, 0)
+
+
+@cocotb.test()
 async def test_reset_vector_low_address(dut):
     """Reset vector: PC loads correctly for low address (0x0200)."""
     reset_addr = 0x0200
@@ -169,20 +189,6 @@ async def test_reset_vector_interrupt_flag_set(dut):
 
     # I flag should be set after reset
     assert_flag(dut, SR_I, 1, "I")
-
-
-@cocotb.test()
-async def test_reset_vector_flags_cleared(dut):
-    """Reset: N, V, D, Z, C flags are cleared after reset."""
-    reset_addr = 0x8000
-    prog = [NOP, NOP]
-    await setup_reset_test(dut, reset_addr, prog, cycles=4)
-
-    assert_flag(dut, SR_N, 0, "N")
-    assert_flag(dut, SR_V, 0, "V")
-    assert_flag(dut, SR_D, 0, "D")
-    assert_flag(dut, SR_Z, 0, "Z")
-    assert_flag(dut, SR_C, 0, "C")
 
 
 @cocotb.test()
@@ -247,15 +253,35 @@ async def test_reset_vector_with_jump(dut):
 
 
 @cocotb.test()
-async def test_reset_vector_registers_zeroed(dut):
-    """Reset: Registers A, X, Y are zeroed after reset."""
+@cocotb.parametrize(saved_flags=[0, sum(1 << bit for bit in (SR_N, SR_V, SR_D, SR_Z, SR_C))])
+async def test_warm_reset_stack_reads_and_registers(dut, saved_flags):
     reset_addr = 0x8000
-    prog = [NOP, NOP]
-    await setup_reset_test(dut, reset_addr, prog, cycles=4)
+    stack_page = 0x0100
+    flags_mask = sum(1 << bit for bit in (SR_N, SR_V, SR_D, SR_I, SR_Z, SR_C))
+    program = [
+        LDX_IMM, 1, TXS, LDY_IMM, 0x37,
+        LDA_IMM, saved_flags, PHA, PLP, NOP, NOP,
+    ]
+    await setup_reset_test(dut, reset_addr, program, cycles=19)
+    assert (get_acc(dut), get_x(dut), get_y(dut), get_sp(dut)) == (saved_flags, 1, 0x37, 1)
+    assert get_sr(dut) & flags_mask == saved_flags
 
-    assert_acc(dut, 0x00)
-    assert_x(dut, 0x00)
-    assert get_y(dut) == 0x00, f"Y: expected 0x00, got {get_y(dut):#04x}"
+    interrupted_pc = get_pc(dut)
+    dut.i_reset_n.value = 0
+    await ClockCycles(dut.i_clk, 4)
+    dut.i_reset_n.value = 1
+
+    expected_reads = [interrupted_pc] * 3 + [
+        stack_page + 1, stack_page, stack_page + 0xFF,
+        RESET_VECTOR_LO, RESET_VECTOR_HI, reset_addr,
+    ]
+    for addr in expected_reads:
+        await RisingEdge(dut.i_clk)
+        assert int(dut.bus_rw.value) == 1
+        assert int(dut.bus_addr.value) == addr
+
+    assert (get_acc(dut), get_x(dut), get_y(dut), get_sp(dut)) == (saved_flags, 1, 0x37, 0xFE)
+    assert get_sr(dut) & flags_mask == saved_flags | (1 << SR_I)
 
 
 @cocotb.test()
@@ -278,57 +304,22 @@ async def test_so_pin_sets_overflow_flag(dut):
     """SO pin: Falling edge on SO sets the V (overflow) flag."""
     reset_addr = 0x8000
     prog = [
-        NOP,  # NOP - wait for SO trigger
+        CLV,
         NOP,  # NOP - V flag should be set now
         CLV,  # CLV - clear overflow flag
         NOP,  # NOP - V flag should be clear now
     ]
 
-    # Start with SO high
-    Clock(dut.i_clk, 100, "ns").start()
-    dut.i_reset_n.value = 0
-    dut.i_rdy.value = 1
-    dut.i_nmi_n.value = 1
-    dut.i_irq_n.value = 1
-    dut.i_so_n.value = 1
-
-    await ClockCycles(dut.i_clk, 2)
-
-    # Write reset vector and program
-    dut.ram.mem[RESET_VECTOR_LO].value = lo(reset_addr)
-    dut.ram.mem[RESET_VECTOR_HI].value = hi(reset_addr)
-    for i, b in enumerate(prog):
-        dut.ram.mem[reset_addr + i].value = b
-
-    # Release reset
-    dut.i_reset_n.value = 1
-    await ClockCycles(dut.i_clk, 8)  # Reset sequence
-
-    # V flag should be clear initially
+    await setup_reset_test(dut, reset_addr, prog, cycles=3)
     assert_flag(dut, SR_V, 0, "V (before SO)")
 
-    # Execute first NOP
-    await ClockCycles(dut.i_clk, 2)
-
-    # Trigger SO (falling edge: 1 -> 0)
     dut.i_so_n.value = 0
-    await ClockCycles(dut.i_clk, 1)
-
-    # Execute second NOP - V flag should now be set
     await ClockCycles(dut.i_clk, 2)
-    assert_flag(dut, SR_V, 1, "V (after SO)")
-
-    # Keep SO low - should not re-trigger (edge-triggered, not level)
-    await ClockCycles(dut.i_clk, 1)
-    assert_flag(dut, SR_V, 1, "V (SO held low)")
-
-    # Execute CLV - clears V flag
+    assert_flag(dut, SR_V, 1, "V after SO")
     await ClockCycles(dut.i_clk, 2)
-    assert_flag(dut, SR_V, 0, "V (after CLV)")
-
-    # Execute final NOP - V should still be clear
+    assert_flag(dut, SR_V, 0, "V after CLV")
     await ClockCycles(dut.i_clk, 2)
-    assert_flag(dut, SR_V, 0, "V (final)")
+    assert_flag(dut, SR_V, 0, "V with SO held low")
 
     # Release SO back to high
     dut.i_so_n.value = 1
@@ -366,8 +357,8 @@ async def test_so_pin_edge_triggered(dut):
     dut.i_reset_n.value = 1
     await ClockCycles(dut.i_clk, 8)  # Reset sequence
 
-    # Execute CLV
-    await ClockCycles(dut.i_clk, 2)
+    # Finish the reset vector fetch and execute CLV.
+    await ClockCycles(dut.i_clk, 3)
 
     # V should be clear - SO being low doesn't set it (no edge)
     assert_flag(dut, SR_V, 0, "V (SO held low, no edge)")

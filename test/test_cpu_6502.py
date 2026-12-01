@@ -345,6 +345,15 @@ async def setup_and_run(dut, program, zp_data=None, data=None, cycles=50):
     # hold reset low for 2 cycles
     await ClockCycles(dut.i_clk, 2)
 
+    # Warm reset preserves the architectural state left by the previous test.
+    setup = [LDA_IMM, 0, TAX, TAY, TXS, CLD, CLC, CLV]
+    for i, b in enumerate(setup):
+        dut.ram.mem[START_PC + i].value = b
+    dut.i_reset_n.value = 1
+    await ClockCycles(dut.i_clk, 8 + 7 * 2)
+    dut.i_reset_n.value = 0
+    await ClockCycles(dut.i_clk, 2)
+
     for i, b in enumerate(program):
         dut.ram.mem[START_PC + i].value = b
 
@@ -3608,9 +3617,9 @@ async def test_bpl_not_taken(dut):
 
 @cocotb.test()
 async def test_bvc_taken(dut):
-    """BVC taken: V=0 after reset, branch skips NOP, executes LDA #$42."""
+    """BVC taken: V=0 at entry, branch skips NOP, executes LDA #$42."""
     prog = [
-        BVC, 0x01,           # 3 cycles  $0400 (taken, V=0 after reset, target = $0402 + 1 = $0403)
+        BVC, 0x01,           # 3 cycles  $0400 (taken, V=0 at entry, target = $0402 + 1 = $0403)
         NOP,                 #           $0402 (skipped)
         LDA_IMM, 0x42,       # 2 cycles  $0403
     ]
@@ -3652,9 +3661,9 @@ async def test_bvs_taken(dut):
 
 @cocotb.test()
 async def test_bvs_not_taken(dut):
-    """BVS not taken: V=0 after reset, branch falls through to LDA #$42."""
+    """BVS not taken: V=0 at entry, branch falls through to LDA #$42."""
     prog = [
-        BVS, 0x01,           # 2 cycles  $0400 (not taken, V=0 after reset)
+        BVS, 0x01,           # 2 cycles  $0400 (not taken, V=0 at entry)
         LDA_IMM, 0x42,       # 2 cycles  $0402
     ]
     await setup_and_run(dut, prog, cycles=4)
@@ -5177,8 +5186,8 @@ async def test_rdy_during_jsr_rts(dut):
     await ClockCycles(dut.i_clk, 20)
     dut.i_rdy.value = 1
 
-    # Let RTS complete + execute LDA #$33
-    await ClockCycles(dut.i_clk, 15)
+    # Two remaining RTS cycles and two cycles for LDA #$33.
+    await ClockCycles(dut.i_clk, 4)
     assert_acc(dut, 0x33)
 
 @cocotb.test()
@@ -5268,8 +5277,8 @@ async def test_rdy_during_taken_branch(dut):
     await ClockCycles(dut.i_clk, 20)
     dut.i_rdy.value = 1
 
-    # Let branch + LDA #$42 complete
-    await ClockCycles(dut.i_clk, 10)
+    # Two remaining branch cycles and two cycles for LDA #$42.
+    await ClockCycles(dut.i_clk, 4)
     assert_acc(dut, 0x42)
 
 @cocotb.test()
@@ -5312,11 +5321,12 @@ async def test_rdy_during_rmw(dut):
 async def test_rdy_rapid_toggle(dut):
     """Toggle RDY every cycle — CPU should still execute correctly, just slowly."""
     prog = [
+        CLD, CLC,
         LDA_IMM, 0x10,        # A = $10
-        ADC_IMM, 0x20,        # A = $30  (carry clear from reset)
+        ADC_IMM, 0x20,        # A = $30
         TAX,                  # X = $30
         INX,                  # X = $31
-        JMP_ABS, 0x06, 0x04,  # spin forever at $0406 (self-loop)
+        JMP_ABS, lo(START_PC + 8), hi(START_PC + 8),
     ]
 
     Clock(dut.i_clk, 100, "ns").start()

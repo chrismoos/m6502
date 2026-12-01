@@ -94,9 +94,10 @@ This regular pattern enables compact decoding logic.
 ### Reset Sequence
 
 On reset, the CPU:
-1. Performs initialization (6 cycles)
-2. Reads reset vector from `0xFFFC-0xFFFD`
-3. Begins execution at reset vector address
+
+1. Reads the interrupted PC, then reads the stack three times, decrementing SP each time.
+2. Sets I and preserves A, X, Y and the other status flags.
+3. Reads the reset vector from `0xFFFC-0xFFFD` and begins execution there, or at `START_PC` when enabled.
 
 ### IRQ Handling
 

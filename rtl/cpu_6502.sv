@@ -35,7 +35,10 @@ localparam RESET_VECTOR = 16'hfffc;
 localparam NMI_VECTOR = 16'hfffa;
 localparam IRQ_VECTOR = 16'hfffe;
 
-localparam INIT_CYCLES = 6;
+localparam RESET_PC_READS = 3;
+localparam RESET_STACK_READS = 3;
+localparam INIT_CYCLES = RESET_PC_READS + RESET_STACK_READS;
+localparam STACK_PAGE = 8'h01;
 
 typedef enum logic [3:0] {
     INIT = 0,
@@ -82,6 +85,8 @@ reg handle_irq, handle_nmi;
 
 reg first_microinstruction;
 microinstruction_t current_microinstruction, prev_mi;
+wire reset_stack_read = current_microinstruction == MICRO_INIT &&
+                        init_counter >= RESET_PC_READS && init_counter < INIT_CYCLES;
 reg [7:0] current_instruction;
 always_comb begin
     current_instruction = first_microinstruction ? i_bus_data : opcode;
@@ -174,8 +179,9 @@ always @(negedge i_clk or negedge i_reset_n) begin
         o_sync <= 0;
         operation <= INIT;
         init_counter <= 0;
-        program_counter <= 0;
+        prev_mi <= MICRO_INIT;
 
+        opcode <= OPCODE_BRK;
         current_microinstruction <= MICRO_INIT;
 
         o_bus_addr <= 0;
@@ -270,6 +276,10 @@ always @(negedge i_clk or negedge i_reset_n) begin
                         current_microinstruction <= READ_VECTOR_HI;
                         init <= 1;
                     end
+                end else if (reset_stack_read) begin
+                    o_bus_addr <= {STACK_PAGE, register_sp};
+                end else begin
+                    o_bus_addr <= program_counter;
                 end
             end
             else if (active_microinstruction == NOP) begin
@@ -555,77 +565,58 @@ always @(negedge i_clk or negedge i_reset_n) begin
     end
 end
 
-always @(negedge i_clk or negedge i_reset_n) begin
-    if (!i_reset_n) begin
-        register_acc <= 0;
-        register_y <= 0;
-        register_x <= 0;
-        register_sp <= 0;
-    end
-    else begin
-        if (i_rdy) begin
-            case (active_microinstruction)
-                POP_STACK: register_sp <= register_sp + 8'b1;
-                PUSH_STACK, PUSH_PCL, PUSH_PCH, WRITE_SR: register_sp <= register_sp - 8'b1;
-                PULL_PCL, PULL_PCH: register_sp <= register_sp + 8'b1;
-                RESTORE_STACK2: register_sp <= register_sp + 8'b1;
-                PULL_REGISTER: begin
-                    priority casez (opcode)
-                    OPCODE_PLA: begin
-                        register_acc <= i_bus_data;
-                    end
-                    default: ;
-                    endcase
-                end
-                MICRO_EXECUTE: begin
-                    priority casez (opcode)
-                    OPCODE_PLP, OPCODE_PLA: begin
-                        // no updates
-                    end
-                    OPCODE_TYPE_BRANCH: begin
-                        // noop
-                    end
-                    OPCODE_TAX: register_x <= register_acc;
-                    OPCODE_TXA: register_acc <= register_x;
-                    OPCODE_TYA: register_acc <= register_y;
-                    OPCODE_TAY: register_y <= register_acc;
-                    OPCODE_TSX: register_x <= register_sp;
-                    OPCODE_TXS: register_sp <= register_x;
-                    OPCODE_INX, OPCODE_DEX: register_x <= alu_result;
-                    OPCODE_INY, OPCODE_DEY: register_y <= alu_result;
-                    OPCODE_ASL_ACC, OPCODE_LSR_ACC, OPCODE_ROL_ACC, OPCODE_ROR_ACC: register_acc <= alu_result;
-                    OPCODE_TYPE_LDA: register_acc <= i_bus_data;
-                    OPCODE_TYPE_LDX: register_x <= i_bus_data;
-                    OPCODE_TYPE_LDY: register_y <= i_bus_data;
-                    OPCODE_TYPE_ADC, OPCODE_TYPE_AND, OPCODE_TYPE_ORA,
-                    OPCODE_TYPE_EOR, OPCODE_TYPE_SBC:
-                        register_acc <= alu_result;
-                    default: ;
-                    endcase
+always @(negedge i_clk) begin
+    if (i_rdy) begin
+        case (active_microinstruction)
+            MICRO_INIT: if (reset_stack_read) register_sp <= register_sp - 8'b1;
+            POP_STACK: register_sp <= register_sp + 8'b1;
+            PUSH_STACK, PUSH_PCL, PUSH_PCH, WRITE_SR: register_sp <= register_sp - 8'b1;
+            PULL_PCL, PULL_PCH: register_sp <= register_sp + 8'b1;
+            RESTORE_STACK2: register_sp <= register_sp + 8'b1;
+            PULL_REGISTER: begin
+                priority casez (opcode)
+                OPCODE_PLA: begin
+                    register_acc <= i_bus_data;
                 end
                 default: ;
-            endcase
-        end
+                endcase
+            end
+            MICRO_EXECUTE: begin
+                priority casez (opcode)
+                OPCODE_PLP, OPCODE_PLA: begin
+                    // no updates
+                end
+                OPCODE_TYPE_BRANCH: begin
+                    // noop
+                end
+                OPCODE_TAX: register_x <= register_acc;
+                OPCODE_TXA: register_acc <= register_x;
+                OPCODE_TYA: register_acc <= register_y;
+                OPCODE_TAY: register_y <= register_acc;
+                OPCODE_TSX: register_x <= register_sp;
+                OPCODE_TXS: register_sp <= register_x;
+                OPCODE_INX, OPCODE_DEX: register_x <= alu_result;
+                OPCODE_INY, OPCODE_DEY: register_y <= alu_result;
+                OPCODE_ASL_ACC, OPCODE_LSR_ACC, OPCODE_ROL_ACC, OPCODE_ROR_ACC: register_acc <= alu_result;
+                OPCODE_TYPE_LDA: register_acc <= i_bus_data;
+                OPCODE_TYPE_LDX: register_x <= i_bus_data;
+                OPCODE_TYPE_LDY: register_y <= i_bus_data;
+                OPCODE_TYPE_ADC, OPCODE_TYPE_AND, OPCODE_TYPE_ORA,
+                OPCODE_TYPE_EOR, OPCODE_TYPE_SBC:
+                    register_acc <= alu_result;
+                default: ;
+                endcase
+            end
+            default: ;
+        endcase
     end
 end
 
-always @(negedge i_clk or negedge i_reset_n) begin
-    if (!i_reset_n) begin
-        status_negative <= 0;
-        status_decimal <= 0;
-        status_overflow <= 0;
-        status_carry <= 0;
-        status_zero <= 0;
-        status_interrupt <= 0;
-    end else begin
-        if (init_rdy) begin
-            status_negative <= 0;
-            status_overflow <= 0;
-            status_decimal <= 0;
+always @(negedge i_clk) begin
+    if (current_microinstruction == MICRO_INIT) begin
+        if (init_rdy && i_rdy)
             status_interrupt <= 1;
-            status_zero <= 0;
-            status_carry <= 0;
-        end
+    end else begin
         if (active_microinstruction == PULL_REGISTER && i_rdy) begin
             priority casez (opcode)
             OPCODE_PLP, OPCODE_RTI: begin
