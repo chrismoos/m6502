@@ -275,10 +275,12 @@ async def test_warm_reset_stack_reads_and_registers(dut, saved_flags):
         stack_page + 1, stack_page, stack_page + 0xFF,
         RESET_VECTOR_LO, RESET_VECTOR_HI, reset_addr,
     ]
-    for addr in expected_reads:
+    expected_sync = [0, 1, 0, 0, 0, 0, 0, 0, 1]
+    for addr, sync in zip(expected_reads, expected_sync, strict=True):
         await RisingEdge(dut.i_clk)
         assert int(dut.bus_rw.value) == 1
         assert int(dut.bus_addr.value) == addr
+        assert int(dut.cpu_sync.value) == sync
 
     assert (get_acc(dut), get_x(dut), get_y(dut), get_sp(dut)) == (saved_flags, 1, 0x37, 0xFE)
     assert get_sr(dut) & flags_mask == saved_flags | (1 << SR_I)

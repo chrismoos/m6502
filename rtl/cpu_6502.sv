@@ -36,6 +36,7 @@ localparam NMI_VECTOR = 16'hfffa;
 localparam IRQ_VECTOR = 16'hfffe;
 
 localparam RESET_PC_READS = 3;
+localparam RESET_OPCODE_FETCH = 1;
 localparam RESET_STACK_READS = 3;
 localparam INIT_CYCLES = RESET_PC_READS + RESET_STACK_READS;
 localparam STACK_PAGE = 8'h01;
@@ -83,8 +84,9 @@ operand_type_t addressing_mode;
 
 reg handle_irq, handle_nmi;
 
-reg first_microinstruction;
 microinstruction_t current_microinstruction, prev_mi;
+wire first_microinstruction = o_sync && current_microinstruction != MICRO_INIT;
+wire advance_cycle = i_rdy || !o_rw;
 wire reset_stack_read = current_microinstruction == MICRO_INIT &&
                         init_counter >= RESET_PC_READS && init_counter < INIT_CYCLES;
 reg [7:0] current_instruction;
@@ -174,7 +176,6 @@ end
 
 always @(negedge i_clk or negedge i_reset_n) begin
     if (!i_reset_n) begin
-        first_microinstruction <= 0;
         o_rw <= 1;
         o_sync <= 0;
         operation <= INIT;
@@ -199,8 +200,7 @@ always @(negedge i_clk or negedge i_reset_n) begin
         if (prev_nmi_n && !nmi_n_sync2)
             pending_nmi <= 1;
 
-        if (i_rdy) begin
-            first_microinstruction <= 0;
+        if (advance_cycle) begin
             prev_mi <= active_microinstruction;
             o_rw <= 0;
             o_sync <= 0;
@@ -242,10 +242,10 @@ always @(negedge i_clk or negedge i_reset_n) begin
                 program_counter <= program_counter;
                 current_microinstruction <= START;
                 o_bus_addr <= program_counter;
-                first_microinstruction <= 1;
+                o_sync <= 1;
             end
             else if (next_active_microinstruction == START) begin
-                first_microinstruction <= 1;
+                o_sync <= 1;
                 o_bus_addr <= program_counter;
                 program_counter <= program_counter;
                 init <= 0;
@@ -259,11 +259,11 @@ always @(negedge i_clk or negedge i_reset_n) begin
                     opcode <= current_instruction;
                     program_counter <= program_counter + 1;
                     o_bus_addr <= program_counter + 1;
-                    o_sync <= 1;
                 end
             end
 
             if (current_microinstruction == MICRO_INIT) begin
+                o_sync <= init_counter == RESET_OPCODE_FETCH;
                 init_counter <= init_counter + 1;
                 if (init_rdy) begin
                     if (START_PC_ENABLED) begin
@@ -553,20 +553,18 @@ always @(negedge i_clk or negedge i_reset_n) begin
 
             if (next_active_microinstruction == START && !i_irq_n && !status_interrupt && !handle_irq && !handle_nmi) begin
                 handle_irq <= 1;
-                o_bus_addr <= {8'b1, register_sp};
             end
             else if (next_active_microinstruction == START && pending_nmi && !handle_irq && !handle_nmi && !init) begin
                 handle_irq <= 1;
                 handle_nmi <= 1;
                 pending_nmi <= 0;
-                o_bus_addr <= {8'b1, register_sp};
             end
         end
     end
 end
 
 always @(negedge i_clk) begin
-    if (i_rdy) begin
+    if (advance_cycle) begin
         case (active_microinstruction)
             MICRO_INIT: if (reset_stack_read) register_sp <= register_sp - 8'b1;
             POP_STACK: register_sp <= register_sp + 8'b1;
@@ -614,10 +612,10 @@ end
 
 always @(negedge i_clk) begin
     if (current_microinstruction == MICRO_INIT) begin
-        if (init_rdy && i_rdy)
+        if (init_rdy && advance_cycle)
             status_interrupt <= 1;
     end else begin
-        if (active_microinstruction == PULL_REGISTER && i_rdy) begin
+        if (active_microinstruction == PULL_REGISTER && advance_cycle) begin
             priority casez (opcode)
             OPCODE_PLP, OPCODE_RTI: begin
                 status_negative <= i_bus_data[7];
@@ -630,7 +628,7 @@ always @(negedge i_clk) begin
             default: ;
             endcase
         end
-        if (active_microinstruction == MICRO_EXECUTE && i_rdy) begin
+        if (active_microinstruction == MICRO_EXECUTE && advance_cycle) begin
             if (handle_irq)
                 status_interrupt <= 1;
 
@@ -705,7 +703,7 @@ always @(negedge i_clk) begin
             end
             endcase
         end
-        else if (active_microinstruction == ALU_MODIFY && i_rdy) begin
+        else if (active_microinstruction == ALU_MODIFY && advance_cycle) begin
             priority casez (opcode)
             OPCODE_TYPE_ASL, OPCODE_TYPE_LSR, OPCODE_TYPE_ROL, OPCODE_TYPE_ROR: begin
                 status_negative <= alu_result[7];

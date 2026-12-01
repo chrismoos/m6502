@@ -1,5 +1,5 @@
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles, RisingEdge
+from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge, Timer
 import cocotb
 import utils
 
@@ -4168,8 +4168,7 @@ async def test_irq_basic(dut):
         dut.ram.mem[addr].value = val
 
     dut.i_reset_n.value = 1
-    await ClockCycles(dut.i_clk, 1)
-    await ClockCycles(dut.i_clk, 6)
+    await ClockCycles(dut.i_clk, 8)
 
     await ClockCycles(dut.i_clk, 13)
 
@@ -4302,14 +4301,13 @@ async def test_nmi_basic(dut):
         dut.ram.mem[addr].value = val
 
     dut.i_reset_n.value = 1
-    await ClockCycles(dut.i_clk, 1)
-    await ClockCycles(dut.i_clk, 6)
+    await ClockCycles(dut.i_clk, 8)
 
-    await ClockCycles(dut.i_clk, 10)
+    await ClockCycles(dut.i_clk, 9)
 
     dut.i_nmi_n.value = 0
 
-    await ClockCycles(dut.i_clk, 3 + 7 + 3 + 2)
+    await ClockCycles(dut.i_clk, 4 + 7 + 3 + 2)
 
     assert_acc(dut, 0xBB)
     assert_sp(dut, 0xFB)
@@ -4437,64 +4435,27 @@ async def test_irq_after_rti_sustained(dut):
         0x0503: RTI,          # RTI (6 cycles)
     }
 
-    Clock(dut.i_clk, 100, "ns").start()
-    dut.i_reset_n.value = 0
-    dut.i_nmi_n.value = 1
-    dut.i_irq_n.value = 1
-
+    await setup_and_run(dut, prog, data=data, cycles=6)
+    dut.i_irq_n.value = 0
     await ClockCycles(dut.i_clk, 2)
 
-    for i, b in enumerate(prog):
-        dut.ram.mem[START_PC + i].value = b
-    for addr, val in data.items():
-        dut.ram.mem[addr].value = val
+    return_pc = START_PC + 5
+    for count in range(1, 5):
+        assert int(dut.cpu_sync.value) and int(dut.bus_addr.value) == return_pc
+        await ClockCycles(dut.i_clk, 7)
+        assert int(dut.cpu_sync.value) and int(dut.bus_addr.value) == 0x0500
+        if count == 4:
+            dut.i_irq_n.value = 1
+        await wait_for_sync(dut)
+        assert int(dut.bus_addr.value) == 0x0503
+        await ClockCycles(dut.i_clk, 6)
+        assert int(dut.ram.mem[0x0200].value) == count
+        assert_sp(dut, 0xFF)
 
-    dut.i_reset_n.value = 1
-    await ClockCycles(dut.i_clk, 1)
-    await ClockCycles(dut.i_clk, 6)
-
-    # Execute LDX, TXS, CLI: 2+2+2 = 6 cycles
-    await ClockCycles(dut.i_clk, 6)
-
-    # Assert IRQ (active low)
-    dut.i_irq_n.value = 0
-
-    # Wait for first IRQ:  7 (interrupt) + 6 (INC) + 6 (RTI) = 19 cycles
-    await ClockCycles(dut.i_clk, 20)
-
-    # Check first IRQ fired
-    counter = int(dut.ram.mem[0x0200].value)
-    assert counter >= 1, f"First IRQ should have fired, counter={counter}"
-
-    # Since IRQ is still asserted, more IRQs should fire after each RTI
-    # Wait for 3 more IRQs
-    await ClockCycles(dut.i_clk, 20 * 3)
-
-    # Check multiple IRQs fired
-    counter = int(dut.ram.mem[0x0200].value)
-    assert counter >= 3, f"Multiple IRQs should have fired, counter={counter}"
-
-    # CPU should not be stuck at vector addresses
-    pc = get_pc(dut)
-    assert pc < 0xFFF0, f"PC stuck at vector region: {pc:#06x}"
-
-    # De-assert IRQ
-    dut.i_irq_n.value = 1
-    await ClockCycles(dut.i_clk, 20)
-
-    # Final checks
-    final_counter = int(dut.ram.mem[0x0200].value)
-    assert final_counter >= 3, f"Expected >= 3 IRQs, got {final_counter}"
-
-    # I flag should be CLEAR (restored by RTI from pre-IRQ status where we did CLI)
-    # Each IRQ sets I=1 during handling, but RTI restores I=0 from stack
+    assert int(dut.cpu_sync.value) and int(dut.bus_addr.value) == return_pc
+    await ClockCycles(dut.i_clk, 2)
+    assert_pc(dut, return_pc + 1)
     assert_flag(dut, SR_I, 0, "I")
-
-    assert_pc(dut, 0x0406)
-
-    # Stack should be reasonable
-    sp = get_sp(dut)
-    assert sp >= 0xF0, f"Stack corrupted: {sp:#04x}"
 
 
 # ============================================================
@@ -4954,7 +4915,7 @@ async def wait_for_sync(dut, timeout=100):
         await RisingEdge(dut.i_clk)
         if int(dut.cpu_6502.o_sync.value) == 1:
             return True
-    return False
+    raise AssertionError("Timed out waiting for an opcode fetch")
 
 async def single_step(dut):
     """Execute one instruction by resuming until next SYNC."""
@@ -4991,8 +4952,7 @@ async def test_rdy_single_step(dut):
     dut.i_reset_n.value = 1
     await ClockCycles(dut.i_clk, 8)
 
-    # Wait for first SYNC (start of LDA), then pause
-    await wait_for_sync(dut)
+    assert int(dut.cpu_6502.o_sync.value)
     dut.i_rdy.value = 0
     await ClockCycles(dut.i_clk, 5)  # verify CPU stays paused
 
@@ -5035,8 +4995,8 @@ async def test_rdy_mid_instruction(dut):
     dut.i_reset_n.value = 1
     await ClockCycles(dut.i_clk, 8)
 
-    # Wait for sync (opcode fetch = cycle 1 of 4 for LDA absolute)
-    await wait_for_sync(dut)
+    assert int(dut.cpu_6502.o_sync.value)
+    await ClockCycles(dut.i_clk, 1)
     pc_before = get_pc(dut)
 
     # Pause after opcode fetch (mid-instruction)
@@ -5215,32 +5175,16 @@ async def test_rdy_during_push_pull(dut):
     dut.i_reset_n.value = 1
     await ClockCycles(dut.i_clk, 8)
 
-    # Sync for LDA #$AB, complete it (1 remaining cycle)
-    await wait_for_sync(dut)
-    await ClockCycles(dut.i_clk, 1)
+    await single_step(dut)
     assert_acc(dut, 0xAB)
-
-    # Sync for PHA (opcode fetch = cycle 1 of 3)
-    await wait_for_sync(dut)
-    dut.i_rdy.value = 0
+    assert int(dut.bus_addr.value) == START_PC + 2
     await ClockCycles(dut.i_clk, 15)
-    dut.i_rdy.value = 1
-    # 2 remaining cycles for PHA
-    await ClockCycles(dut.i_clk, 2)
-
-    # Sync for LDA #$00, complete it (1 remaining cycle)
-    await wait_for_sync(dut)
-    await ClockCycles(dut.i_clk, 1)
-    assert_acc(dut, 0x00)
-
-    # Sync for PLA (opcode fetch = cycle 1 of 4)
-    await wait_for_sync(dut)
-    dut.i_rdy.value = 0
+    await single_step(dut)
+    await single_step(dut)
+    assert_acc(dut, 0)
+    assert int(dut.bus_addr.value) == START_PC + 5
     await ClockCycles(dut.i_clk, 15)
-    dut.i_rdy.value = 1
-    # 3 remaining cycles for PLA
-    await ClockCycles(dut.i_clk, 3)
-
+    await single_step(dut)
     assert_acc(dut, 0xAB)
 
 @cocotb.test()
@@ -5398,3 +5342,69 @@ async def test_rdy_during_indirect_indexed(dut):
     # Let instruction complete
     await ClockCycles(dut.i_clk, 10)
     assert_acc(dut, 0x77)
+
+@cocotb.test()
+@cocotb.parametrize(source=["irq", "nmi", "brk"])
+async def test_interrupt_bus_cycles(dut, source):
+    vector = 0xFFFA if source == "nmi" else 0xFFFE
+    handler = 0x0900
+    operand = 0x1234
+    prog = [LDX_IMM, 0xFF, TXS, CLI, LDA_ABS, lo(operand), hi(operand),
+            BRK if source == "brk" else INX, NOP]
+    data = {operand: 0x42, vector: lo(handler), vector + 1: hi(handler), handler: NOP}
+    await setup_and_run(dut, prog, data=data, cycles=6)
+    assert int(dut.cpu_sync.value) and int(dut.bus_addr.value) == START_PC + 4
+    if source == "irq":
+        dut.i_irq_n.value = 0
+    elif source == "nmi":
+        dut.i_nmi_n.value = 0
+
+    fetch = START_PC + 7
+    software_break = source == "brk"
+    saved_pc = fetch + 2 if software_break else fetch
+    status = (1 << SR_U) | (software_break << SR_B)
+    expected = [
+        (START_PC + 5, 0, None), (START_PC + 6, 0, None), (operand, 0, None),
+        (fetch, 1, None), (fetch + software_break, 0, None),
+        (0x01FF, 0, hi(saved_pc)), (0x01FE, 0, lo(saved_pc)), (0x01FD, 0, status),
+        (vector, 0, None),
+        (vector + 1, 0, None), (handler, 1, None),
+    ]
+    for addr, sync, write in expected:
+        await RisingEdge(dut.i_clk)
+        await Timer(1, unit="ns")
+        assert int(dut.bus_addr.value) == addr
+        assert int(dut.cpu_sync.value) == sync
+        assert int(dut.bus_rw.value) == (write is None)
+        if write is not None:
+            assert int(dut.bus_write_data.value) == write
+        if addr == 0x01FF:
+            dut.i_rdy.value = 0
+        if addr == vector:
+            for _ in range(2):
+                await RisingEdge(dut.i_clk)
+                assert int(dut.bus_addr.value) == vector
+                assert int(dut.bus_rw.value) and not int(dut.cpu_sync.value)
+            dut.i_rdy.value = 1
+    assert_x(dut, 0xFF)
+
+
+@cocotb.test()
+async def test_stalled_opcode_fetch_uses_replacement(dut):
+    fetch = START_PC + 2
+    await setup_and_run(dut, [LDX_IMM, 3, INX, NOP], cycles=1)
+    assert not int(dut.cpu_sync.value)
+    await FallingEdge(dut.i_clk)
+    await Timer(1, unit="ns")
+    assert int(dut.cpu_sync.value) and int(dut.bus_addr.value) == fetch
+    dut.i_rdy.value = 0
+    for _ in range(3):
+        await RisingEdge(dut.i_clk)
+        assert int(dut.cpu_sync.value) and int(dut.bus_addr.value) == fetch
+        assert int(dut.bus_rw.value)
+    dut.ram.mem[fetch].value = DEX
+    await RisingEdge(dut.i_clk)
+    dut.i_rdy.value = 1
+    await ClockCycles(dut.i_clk, 2)
+    assert int(dut.cpu_sync.value) and int(dut.bus_addr.value) == fetch + 1
+    assert_x(dut, 2)

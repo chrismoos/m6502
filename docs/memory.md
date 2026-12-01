@@ -98,6 +98,8 @@ output o_phi2,               // Clock phase 2 (bus timing reference)
 output o_sync,               // Opcode fetch indicator
 ```
 
+The CPU asserts SYNC in phase 1 when it presents an opcode address and holds it through phase 2. IRQ and NMI entry assert SYNC on the discarded opcode fetch, then read the same address again with SYNC low. Pulling RDY low during a read holds the address and SYNC until the read resumes. Writes complete even while RDY is low.
+
 ### External Memory Types
 
 #### ROM (Read-Only Memory)
