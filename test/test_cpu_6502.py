@@ -15,6 +15,7 @@ SR_Z = 1  # Zero
 SR_I = 2  # Interrupt disable
 SR_D = 3  # Decimal
 SR_B = 4  # Break
+SR_U = 5  # Reserved / unused (always 1 when SR is pushed to stack)
 SR_V = 6  # Overflow
 SR_N = 7  # Negative
 
@@ -306,6 +307,21 @@ def assert_flag(dut, bit, expected, name=""):
     actual = (sr >> bit) & 1
     assert actual == expected, \
         f"Flag {name}(bit {bit}): expected {expected}, got {actual} (SR={sr:#04x})"
+
+async def assert_sr(dut, bit, expected, name="", offset=0):
+    """Offset zero selects the last byte pushed."""
+
+    sp = get_sp(dut)
+    addr = 0x0100 | ((sp + 1 + offset) & 0xFF)
+    sr = await read_mem(dut, addr)
+
+    assert (sr >> SR_U) & 1 == 1, \
+        f"assert_sr: byte at {addr:#06x} is {sr:#04x}; U bit (5) is 0, " \
+        f"so this is not a pushed SR (no preceding BRK/PHP/IRQ/NMI?)"
+
+    actual = (sr >> bit) & 1
+    assert actual == expected, \
+        f"Pushed SR {name}(bit {bit}): expected {expected}, got {actual} (SR={sr:#04x})"
 
 def assert_nz(dut, value):
     """Assert N and Z flags match an 8-bit result value."""
@@ -2705,25 +2721,21 @@ async def test_pla_zero(dut):
 async def test_php(dut):
     """PHP: push processor status with B and bit 5 set. Verify pushed byte."""
     prog = [
-        LDX_IMM, 0xFF,      # 2 cycles
-        TXS,                 # 2 cycles
-        CLC,                 # 2 cycles - ensure C=0
-        CLV,                 # 2 cycles - ensure V=0
-        SEC,                 # 2 cycles - set C=1
-        PHP,                 # 3 cycles
+        LDX_IMM, 0xFF,
+        TXS,
+        CLC,
+        CLV,
+        SEC,
+        PHP,
     ]
     await setup_and_run(dut, prog, cycles=13)
     assert_pc(dut, START_PC + len(prog))
     assert_sp(dut, 0xFE)
-    val = await read_mem(dut, 0x01FF)
-    # Check bit we set
-    assert (val >> SR_C) & 1 == 1, f"Pushed C: expected 1, got 0 (val={val:#04x})"
-    # Check bits that should be clear
-    assert (val >> SR_V) & 1 == 0, f"Pushed V: expected 0, got 1 (val={val:#04x})"
-    assert (val >> SR_D) & 1 == 0, f"Pushed D: expected 0, got 1 (val={val:#04x})"
-    # PHP always pushes with B (bit 4) and bit 5 set to 1
-    assert (val >> SR_B) & 1 == 1, f"Pushed B: expected 1, got 0 (val={val:#04x})"
-    assert (val >> 5) & 1 == 1, f"Pushed bit5: expected 1, got 0 (val={val:#04x})"
+    await assert_sr(dut, SR_C, 1, "C")
+    await assert_sr(dut, SR_V, 0, "V")
+    await assert_sr(dut, SR_D, 0, "D")
+    await assert_sr(dut, SR_B, 1, "B")
+    await assert_sr(dut, SR_U, 1, "U")
 
 @cocotb.test()
 async def test_plp(dut):
@@ -4020,25 +4032,58 @@ async def test_illegal_opcode_ff(dut):
 
 @cocotb.test()
 async def test_brk(dut):
-    """BRK: pushes PC+2 and status, jumps to IRQ vector, sets I flag."""
+    """BRK pushes PC+2 and sets B in the stacked status."""
     prog = [
-        LDX_IMM, 0xFF,       # 2 cycles  $0400
-        TXS,                  # 2 cycles  $0402
-        BRK,                  # 7 cycles  $0403
+        LDX_IMM, 0xFF,
+        TXS,
+        LDA_IMM, 0xE5,
+        PHA,
+        PLP,
+        BRK,
+        0x00,
     ]
-    # IRQ handler at $0500 does LDA #$99
     data = {
-        0xFFFE: 0x00,         # IRQ vector low byte
-        0xFFFF: 0x05,         # IRQ vector high byte
-        0x0500: LDA_IMM,      # handler: LDA #$99
-        0x0501: 0x99,
+        0xFFFE: 0x00,
+        0xFFFF: 0x05,
+        0x0500: PHP,
+        0x0501: LDA_IMM,
+        0x0502: 0x99,
     }
-    # LDX(2) + TXS(2) + BRK(7) + LDA(2) = 13
-    await setup_and_run(dut, prog, data=data, cycles=13)
+
+    await setup_and_run(dut, prog, data=data, cycles=25)
+
     assert_acc(dut, 0x99)
-    assert_flag(dut, SR_I, 1, "I")
-    # SP should be $FC (pushed PCH, PCL, status = 3 bytes from $FF)
-    assert_sp(dut, 0xFC)
+    assert_sp(dut, 0xFB)
+
+    await assert_sr(dut, SR_N, 1, "live N")
+    await assert_sr(dut, SR_V, 1, "live V")
+    await assert_sr(dut, SR_D, 0, "live D")
+    await assert_sr(dut, SR_Z, 0, "live Z")
+    await assert_sr(dut, SR_C, 1, "live C")
+
+    await assert_sr(dut, SR_I, 1, "live I")
+    await assert_sr(dut, SR_B, 1, "live B (PHP)")
+    await assert_sr(dut, SR_U, 1, "live U")
+
+    await assert_sr(dut, SR_N, 1, "pushed N", offset=1)
+    await assert_sr(dut, SR_V, 1, "pushed V", offset=1)
+    await assert_sr(dut, SR_D, 0, "pushed D", offset=1)
+    await assert_sr(dut, SR_Z, 0, "pushed Z", offset=1)
+    await assert_sr(dut, SR_C, 1, "pushed C", offset=1)
+    await assert_sr(dut, SR_I, 1, "pushed I", offset=1)
+
+    await assert_sr(dut, SR_B, 1, "pushed B (sw BRK)", offset=1)
+    await assert_sr(dut, SR_U, 1, "pushed U", offset=1)
+
+    sp = get_sp(dut)
+    push_pcl = await read_mem(dut, 0x0100 | ((sp + 3) & 0xFF))
+    push_pch = await read_mem(dut, 0x0100 | ((sp + 4) & 0xFF))
+    pushed_pc = (push_pch << 8) | push_pcl
+    expected_pc = START_PC + 7 + 2
+    assert pushed_pc == expected_pc, \
+        f"Pushed PC: expected ${expected_pc:04X} (BRK+2), got ${pushed_pc:04X}"
+
+    assert_flag(dut, SR_I, 1, "live I (CPU state)")
 
 
 # ============================================================
@@ -4081,28 +4126,28 @@ async def test_rti(dut):
 
 @cocotb.test()
 async def test_irq_basic(dut):
-    """IRQ fires after CLI when i_irq_n is asserted low."""
-    # Program: set up stack, clear interrupt disable, then NOPs
+    """IRQ after CLI saves the interrupted PC and clears B in the stacked status."""
     prog = [
-        LDX_IMM, 0xFF,       # 2 cycles  $0400
-        TXS,                  # 2 cycles  $0402
-        CLI,                  # 2 cycles  $0403
-        LDA_IMM, 0x01,       # 2 cycles  $0404
-        NOP,                  # 2 cycles  $0406
-        NOP,                  # 2 cycles  $0407
-        NOP,                  # 2 cycles  $0408
-        NOP,                  # 2 cycles  $0409
+        LDX_IMM, 0xFF,
+        TXS,
+        LDA_IMM, 0xE5,
+        PHA,
+        PLP,
+        CLI,
+        NOP,
+        BRK,
     ]
-    # IRQ handler at $0500 does LDA #$99
     data = {
-        0xFFFE: 0x00,         # IRQ vector low byte
-        0xFFFF: 0x05,         # IRQ vector high byte
-        0x0500: LDA_IMM,      # handler: LDA #$99
-        0x0501: 0x99,
+        0xFFFE: 0x00,
+        0xFFFF: 0x05,
+        0x0500: PHP,
+        0x0501: LDA_IMM,
+        0x0502: 0x99,
     }
 
     Clock(dut.i_clk, 100, "ns").start()
     dut.i_reset_n.value = 0
+    dut.i_rdy.value = 1
     dut.i_nmi_n.value = 1
     dut.i_irq_n.value = 1
 
@@ -4117,18 +4162,42 @@ async def test_irq_basic(dut):
     await ClockCycles(dut.i_clk, 1)
     await ClockCycles(dut.i_clk, 6)
 
-    # Let LDX, TXS, CLI, LDA execute: 2+2+2+2 = 8 cycles
-    await ClockCycles(dut.i_clk, 8)
+    await ClockCycles(dut.i_clk, 13)
 
-    # Assert IRQ (active low)
     dut.i_irq_n.value = 0
 
-    # Wait for IRQ to be serviced: 7 cycles for interrupt sequence + 2 for LDA in handler
-    await ClockCycles(dut.i_clk, 9)
+    await ClockCycles(dut.i_clk, 2 + 2 + 7 + 3 + 2)
 
     assert_acc(dut, 0x99)
-    assert_flag(dut, SR_I, 1, "I")
-    assert_sp(dut, 0xFC)
+    assert_sp(dut, 0xFB)
+
+    await assert_sr(dut, SR_N, 1, "live N")
+    await assert_sr(dut, SR_V, 1, "live V")
+    await assert_sr(dut, SR_D, 0, "live D")
+    await assert_sr(dut, SR_Z, 0, "live Z")
+    await assert_sr(dut, SR_C, 1, "live C")
+
+    await assert_sr(dut, SR_I, 1, "live I")
+    await assert_sr(dut, SR_B, 1, "live B (PHP)")
+    await assert_sr(dut, SR_U, 1, "live U")
+
+    await assert_sr(dut, SR_N, 1, "pushed N", offset=1)
+    await assert_sr(dut, SR_V, 1, "pushed V", offset=1)
+    await assert_sr(dut, SR_D, 0, "pushed D", offset=1)
+    await assert_sr(dut, SR_Z, 0, "pushed Z", offset=1)
+    await assert_sr(dut, SR_C, 1, "pushed C", offset=1)
+    await assert_sr(dut, SR_I, 0, "pushed I", offset=1)
+
+    await assert_sr(dut, SR_B, 0, "pushed B (hw IRQ)", offset=1)
+    await assert_sr(dut, SR_U, 1, "pushed U", offset=1)
+
+    sp = get_sp(dut)
+    push_pcl = await read_mem(dut, 0x0100 | ((sp + 3) & 0xFF))
+    push_pch = await read_mem(dut, 0x0100 | ((sp + 4) & 0xFF))
+    pushed_pc = (push_pch << 8) | push_pcl
+    expected_pc = START_PC + 9
+    assert pushed_pc == expected_pc, \
+        f"Pushed PC: expected ${expected_pc:04X} (BRK canary), got ${pushed_pc:04X}"
 
 
 @cocotb.test()
@@ -4193,33 +4262,26 @@ async def test_irq_masked(dut):
 
 @cocotb.test()
 async def test_nmi_basic(dut):
-    """NMI fires even when I flag is set (non-maskable)."""
+    """NMI vectors even with I set and clears B in the stacked status."""
     prog = [
-        LDX_IMM, 0xFF,       # 2 cycles  $0400
-        TXS,                  # 2 cycles  $0402
-        SEI,                  # 2 cycles  $0403
-        LDA_IMM, 0x01,       # 2 cycles  $0404
-        NOP,                  # 2 cycles  $0406
-        NOP,                  # 2 cycles  $0407
-        NOP,                  # 2 cycles  $0408
-        NOP,                  # 2 cycles  $0409
+        LDX_IMM, 0xFF,
+        TXS,
+        LDA_IMM, 0xE5,
+        PHA,
+        PLP,
+        BRK,
     ]
-    # NMI handler at $0600 does LDA #$BB then NOPs
     data = {
-        0xFFFA: 0x00,         # NMI vector low byte
-        0xFFFB: 0x06,         # NMI vector high byte
-        0x0600: LDA_IMM,      # handler: LDA #$BB
-        0x0601: 0xBB,
-        0x0602: NOP,          # padding for remaining cycles
-        0x0603: NOP,
-        0x0604: NOP,
-        0x0605: NOP,
-        0x0606: NOP,
-        0x0607: NOP,
+        0xFFFA: 0x00,
+        0xFFFB: 0x06,
+        0x0600: PHP,
+        0x0601: LDA_IMM,
+        0x0602: 0xBB,
     }
 
     Clock(dut.i_clk, 100, "ns").start()
     dut.i_reset_n.value = 0
+    dut.i_rdy.value = 1
     dut.i_nmi_n.value = 1
     dut.i_irq_n.value = 1
 
@@ -4234,18 +4296,42 @@ async def test_nmi_basic(dut):
     await ClockCycles(dut.i_clk, 1)
     await ClockCycles(dut.i_clk, 6)
 
-    # Let LDX, TXS, SEI, LDA execute: 2+2+2+2 = 8 cycles
-    await ClockCycles(dut.i_clk, 8)
+    await ClockCycles(dut.i_clk, 10)
 
-    # Trigger NMI (falling edge)
     dut.i_nmi_n.value = 0
 
-    # Wait for NMI to be serviced: 7 cycles + LDA(2) + NOPs
-    await ClockCycles(dut.i_clk, 20)
+    await ClockCycles(dut.i_clk, 3 + 7 + 3 + 2)
 
-    # NMI should fire despite I flag being set
     assert_acc(dut, 0xBB)
-    assert_sp(dut, 0xFC)
+    assert_sp(dut, 0xFB)
+
+    await assert_sr(dut, SR_N, 1, "live N")
+    await assert_sr(dut, SR_V, 1, "live V")
+    await assert_sr(dut, SR_D, 0, "live D")
+    await assert_sr(dut, SR_Z, 0, "live Z")
+    await assert_sr(dut, SR_C, 1, "live C")
+
+    await assert_sr(dut, SR_I, 1, "live I")
+    await assert_sr(dut, SR_B, 1, "live B (PHP)")
+    await assert_sr(dut, SR_U, 1, "live U")
+
+    await assert_sr(dut, SR_N, 1, "pushed N", offset=1)
+    await assert_sr(dut, SR_V, 1, "pushed V", offset=1)
+    await assert_sr(dut, SR_D, 0, "pushed D", offset=1)
+    await assert_sr(dut, SR_Z, 0, "pushed Z", offset=1)
+    await assert_sr(dut, SR_C, 1, "pushed C", offset=1)
+    await assert_sr(dut, SR_I, 1, "pushed I", offset=1)
+
+    await assert_sr(dut, SR_B, 0, "pushed B (hw NMI)", offset=1)
+    await assert_sr(dut, SR_U, 1, "pushed U", offset=1)
+
+    sp = get_sp(dut)
+    push_pcl = await read_mem(dut, 0x0100 | ((sp + 3) & 0xFF))
+    push_pch = await read_mem(dut, 0x0100 | ((sp + 4) & 0xFF))
+    pushed_pc = (push_pch << 8) | push_pcl
+    expected_pc = START_PC + 7
+    assert pushed_pc == expected_pc, \
+        f"Pushed PC: expected ${expected_pc:04X} (BRK canary), got ${pushed_pc:04X}"
 
 
 @cocotb.test()

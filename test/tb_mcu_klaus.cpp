@@ -12,7 +12,8 @@
 #include <cstdint>
 #include <cstdlib>
 
-#define SUCCESS_PC 0x3469
+constexpr uint16_t FUNCTIONAL_SUCCESS_PC = 0x3469;
+constexpr uint16_t INTERRUPT_SUCCESS_PC = 0x06F5;
 #define MAX_CYCLES 100000000ULL  // 100M CPU cycles
 #define PROGRESS_INTERVAL 1000000ULL  // 1M cycles
 
@@ -23,14 +24,17 @@
 int main(int argc, char** argv) {
     Verilated::commandArgs(argc, argv);
 
+    const bool interrupt_test = *Verilated::commandArgsPlusMatch("interrupt");
+    const uint16_t success_pc = interrupt_test ? INTERRUPT_SUCCESS_PC : FUNCTIONAL_SUCCESS_PC;
+
     Vtest_mcu_klaus* top = new Vtest_mcu_klaus;
 
 #if VM_TRACE
     Verilated::traceEverOn(true);
     VerilatedVcdC* tfp = new VerilatedVcdC;
     top->trace(tfp, 99);
-    tfp->open("trace.vcd");
-    printf("VCD tracing enabled: trace.vcd\n");
+    tfp->open(interrupt_test ? "interrupt.vcd" : "trace.vcd");
+    printf("VCD tracing enabled\n");
 #endif
 
     // Initialize - hold reset low
@@ -71,7 +75,7 @@ int main(int argc, char** argv) {
         tick();
     }
 
-    printf("Starting Klaus 6502 functional test (MCU with BRAM)...\n");
+    printf("Starting Klaus 6502 %s test (MCU with BRAM)...\n", interrupt_test ? "interrupt" : "functional");
 
     uint64_t prev_cpu_cycles = 0;
 
@@ -99,7 +103,7 @@ int main(int argc, char** argv) {
             if (pc == prev_pc) {
                 same_pc_count++;
                 if (same_pc_count >= 2) {
-                    if (pc == SUCCESS_PC) {
+                    if (pc == success_pc) {
                         printf("SUCCESS: Test passed at PC=$%04X after %llu CPU cycles\n",
                                pc, (unsigned long long)cpu_cycles);
 #if VM_TRACE
