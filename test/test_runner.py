@@ -24,7 +24,7 @@ def yosys_netlist(rtl_path, netlist, modules, commands, read_options=""):
     if yosys is None:
         pytest.skip("yosys is not installed")
     netlist.parent.mkdir(parents=True, exist_ok=True)
-    reads = " ".join(f"read_verilog -sv {read_options} -I{rtl_path} {rtl_path / m}.sv;" for m in modules)
+    reads = " ".join(f"read_verilog -sv {read_options} -I{rtl_path} {rtl_path / m}.sv;" for m in ["m6502_types", *modules])
     subprocess.run([yosys, "-q", "-p", f"{reads} {commands}; write_verilog -noattr {netlist}"], check=True)
     header = "".join(f"/* verilator lint_off {code} */\n" for code in NETLIST_LINT_OFF)
     netlist.write_text(header + netlist.read_text())
@@ -61,12 +61,12 @@ def test_runner(test):
     waves = os.getenv("WAVES", "0") == "1"
 
     proj_path = Path(__file__).resolve().parent
-    rtl_path = proj_path / "../rtl"
+    rtl_path = proj_path.parent / "rtl"
     bench, cpu_params = NETLIST_TESTS.get(test, (test, None))
     build_dir = proj_path.parent / "sim_build" / test
-
-    sources = [proj_path / f"{bench}.sv"]
-    rtl_sources = rtl_path.glob("**/*.sv")
+    package = rtl_path / "m6502_types.sv"
+    sources = [package, proj_path / f"{bench}.sv"]
+    rtl_sources = [path for path in sorted(rtl_path.rglob("*.sv")) if path != package]
     if cpu_params is not None:
         rtl_sources = [f for f in rtl_sources if f.stem not in CPU_MODULES]
         sources.append(synthesize_cpu(rtl_path, build_dir, cpu_params))

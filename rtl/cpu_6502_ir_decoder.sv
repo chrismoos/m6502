@@ -1,8 +1,9 @@
-`include "cpu_6502_instructions.vh"
 module cpu_6502_ir_decoder (
     input [7:0] i_opcode,
-    output operand_type_t o_operand_type
+    output m6502_types::operand_type_t o_operand_type
 );
+
+`include "cpu_6502_instructions.vh"
 
 wire [2:0] instruction_mode;
 assign instruction_mode = i_opcode[4:2];

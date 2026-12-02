@@ -1,6 +1,3 @@
-`ifndef CPU_6502_INSTRUCTIONS_VH
-`define CPU_6502_INSTRUCTIONS_VH
-
 /* verilator lint_off UNUSEDPARAM */
 // ============================================================
 // 6502 Opcode Encoding: aaabbbcc
@@ -9,13 +6,6 @@
 // cc=10: Shift/RMW group  (ASL, ROL, LSR, ROR, STX, LDX, DEC, INC)
 // cc=00: Control group    (BIT, JMP, STY, LDY, CPY, CPX)
 // ============================================================
-
-typedef enum logic [3:0] {
-    IMMEDIATE, ZP, ZP_X, ZP_Y, IMPLIED,
-    INDIRECT, INDEX_X_INDIRECT,
-    INDEX_Y_INDIRECT, RELATIVE, ABSOLUTE,
-    ABSOLUTE_X, ABSOLUTE_Y, ACCUMULATOR
-} operand_type_t;
 
 // ============================================================
 // casez patterns. Macros, because Yosys 0.52 to 0.71 does not match a localparam's ? digits as
@@ -302,22 +292,66 @@ localparam OPCODE_TSX = 8'hBA;  // 8'b101_110_10
 localparam OPCODE_DEX = 8'hCA;  // 8'b110_010_10
 localparam OPCODE_NOP = 8'hEA;  // 8'b111_010_10
 
+// Redeclare the enum names because native Yosys cannot import a package.
+localparam m6502_types::operand_type_t
+    IMMEDIATE = m6502_types::IMMEDIATE,
+    ZP = m6502_types::ZP,
+    ZP_X = m6502_types::ZP_X,
+    ZP_Y = m6502_types::ZP_Y,
+    IMPLIED = m6502_types::IMPLIED,
+    INDIRECT = m6502_types::INDIRECT,
+    INDEX_X_INDIRECT = m6502_types::INDEX_X_INDIRECT,
+    INDEX_Y_INDIRECT = m6502_types::INDEX_Y_INDIRECT,
+    RELATIVE = m6502_types::RELATIVE,
+    ABSOLUTE = m6502_types::ABSOLUTE,
+    ABSOLUTE_X = m6502_types::ABSOLUTE_X,
+    ABSOLUTE_Y = m6502_types::ABSOLUTE_Y,
+    ACCUMULATOR = m6502_types::ACCUMULATOR;
 
-typedef enum logic [3:0] {
-    ALU_ADC = 0, ALU_AND = 1, ALU_ORA = 2, ALU_EOR = 3,
-    ALU_ASL = 4, ALU_LSR = 5, ALU_ROL = 6, ALU_ROR = 7, ALU_SBC = 8
-} alu_op_t;
+localparam m6502_types::alu_op_t
+    ALU_ADC = m6502_types::ALU_ADC,
+    ALU_AND = m6502_types::ALU_AND,
+    ALU_ORA = m6502_types::ALU_ORA,
+    ALU_EOR = m6502_types::ALU_EOR,
+    ALU_ASL = m6502_types::ALU_ASL,
+    ALU_LSR = m6502_types::ALU_LSR,
+    ALU_ROL = m6502_types::ALU_ROL,
+    ALU_ROR = m6502_types::ALU_ROR,
+    ALU_SBC = m6502_types::ALU_SBC;
 
-typedef enum logic [5:0] {
-    NOP = 0, LOAD = 1, MICRO_INIT = 2, MICRO_EXECUTE = 3, WRITE = 4, STORE = 5,
-    PUSH_STACK = 6, POP_STACK = 7, RESTORE_STACK = 8, START = 9, LOAD_INITIAL_PC = 10,
-    MAYBE_BRANCH = 11, STALL = 12, RESTORE_STACK2 = 13, ALU_MODIFY = 14,
-    READ_ADL = 15, BUFFER_ADL = 16, PUSH_PCH = 17, PUSH_PCL = 18, READ_ADH = 19, PC_INC = 20,
-    READ_PCL = 21, READ_PCH = 22, LOAD_PC_EFFECTIVE_LO = 23, LOAD_PC_EFFECTIVE_HI = 24,
-    READ_EFFECTIVE_LO = 25, READ_EFFECTIVE_HI = 26, PULL_REGISTER = 27, WRITE_SR = 28,
-    READ_VECTOR_HI = 29, PULL_PCH = 30, PULL_PCL = 31, LOAD_VECTOR = 32
-} microinstruction_t;
+localparam m6502_types::microinstruction_t
+    NOP = m6502_types::NOP,
+    LOAD = m6502_types::LOAD,
+    MICRO_INIT = m6502_types::MICRO_INIT,
+    MICRO_EXECUTE = m6502_types::MICRO_EXECUTE,
+    WRITE = m6502_types::WRITE,
+    STORE = m6502_types::STORE,
+    PUSH_STACK = m6502_types::PUSH_STACK,
+    POP_STACK = m6502_types::POP_STACK,
+    RESTORE_STACK = m6502_types::RESTORE_STACK,
+    START = m6502_types::START,
+    LOAD_INITIAL_PC = m6502_types::LOAD_INITIAL_PC,
+    MAYBE_BRANCH = m6502_types::MAYBE_BRANCH,
+    STALL = m6502_types::STALL,
+    RESTORE_STACK2 = m6502_types::RESTORE_STACK2,
+    ALU_MODIFY = m6502_types::ALU_MODIFY,
+    READ_ADL = m6502_types::READ_ADL,
+    BUFFER_ADL = m6502_types::BUFFER_ADL,
+    PUSH_PCH = m6502_types::PUSH_PCH,
+    PUSH_PCL = m6502_types::PUSH_PCL,
+    READ_ADH = m6502_types::READ_ADH,
+    PC_INC = m6502_types::PC_INC,
+    READ_PCL = m6502_types::READ_PCL,
+    READ_PCH = m6502_types::READ_PCH,
+    LOAD_PC_EFFECTIVE_LO = m6502_types::LOAD_PC_EFFECTIVE_LO,
+    LOAD_PC_EFFECTIVE_HI = m6502_types::LOAD_PC_EFFECTIVE_HI,
+    READ_EFFECTIVE_LO = m6502_types::READ_EFFECTIVE_LO,
+    READ_EFFECTIVE_HI = m6502_types::READ_EFFECTIVE_HI,
+    PULL_REGISTER = m6502_types::PULL_REGISTER,
+    WRITE_SR = m6502_types::WRITE_SR,
+    READ_VECTOR_HI = m6502_types::READ_VECTOR_HI,
+    PULL_PCH = m6502_types::PULL_PCH,
+    PULL_PCL = m6502_types::PULL_PCL,
+    LOAD_VECTOR = m6502_types::LOAD_VECTOR;
 
 /* verilator lint_on UNUSEDPARAM */
-
-`endif

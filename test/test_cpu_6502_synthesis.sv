@@ -1,5 +1,4 @@
 `timescale 1ps/1ps
-`include "cpu_6502_instructions.vh"
 
 // Compares the decoder and microcode with their Yosys netlists, so a synthesis
 // difference shows up in simulation.
@@ -14,8 +13,8 @@ module test_cpu_6502_synthesis (
     output [5:0] o_synth_next
 );
 
-operand_type_t rtl_operand_type;
-microinstruction_t rtl_next;
+m6502_types::operand_type_t rtl_operand_type;
+m6502_types::microinstruction_t rtl_next;
 
 assign o_rtl_operand_type = rtl_operand_type;
 assign o_rtl_next = rtl_next;
@@ -34,7 +33,7 @@ cpu_6502_microcode rtl_microcode (
     .i_current_instruction(i_opcode),
     .i_init(i_init),
     .i_handle_irq(i_handle_irq),
-    .i_current_microinstruction(microinstruction_t'(i_microinstruction)),
+    .i_current_microinstruction(m6502_types::microinstruction_t'(i_microinstruction)),
     .o_next_microinstruction(rtl_next)
 );
 

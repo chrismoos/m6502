@@ -1,14 +1,14 @@
-`include "cpu_6502_instructions.vh"
-
 // Highly vertical microcode to save space. If the Microcode ROM was external it'd be better
 // to make it more horizontal, but for space savings this is chosen for now.
 module cpu_6502_microcode (
     input [7:0] i_current_instruction,
     input i_init,
     input i_handle_irq,
-    input microinstruction_t i_current_microinstruction,
-    output microinstruction_t o_next_microinstruction
+    input m6502_types::microinstruction_t i_current_microinstruction,
+    output m6502_types::microinstruction_t o_next_microinstruction
 );
+
+`include "cpu_6502_instructions.vh"
 
 always_comb begin
     o_next_microinstruction = NOP;

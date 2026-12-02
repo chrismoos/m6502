@@ -1,7 +1,5 @@
-`include "cpu_6502_instructions.vh"
-
 module cpu_6502_alu (
-    input alu_op_t i_operation,
+    input m6502_types::alu_op_t i_operation,
     input i_carry,
     input [7:0] i_lhs,
     input [7:0] i_rhs,
@@ -10,6 +8,8 @@ module cpu_6502_alu (
     output o_carry,
     output o_overflow
 );
+
+`include "cpu_6502_instructions.vh"
 
 reg [8:0] result;
 

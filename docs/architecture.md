@@ -4,6 +4,8 @@
 
 m6502 is a cycle-accurate implementation of the classic NMOS 6502 microprocessor, designed for efficient implementation in FPGAs and ASICs. It maintains full compatibility with the original 6502 instruction set and timing characteristics while optimizing for minimal gate count.
 
+When integrating the CPU into an HDL project, compile `rtl/m6502_types.sv` before the CPU modules and add `rtl/` to the include path. The package defines the addressing modes, ALU operations, and microinstructions shared across module ports.
+
 ## Design Philosophy
 
 ### Microcode Architecture

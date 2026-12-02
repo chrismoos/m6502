@@ -1,5 +1,3 @@
-`include "cpu_6502_instructions.vh"
-
 module cpu_6502 #(
     parameter START_PC_ENABLED = 0,
     parameter START_PC = 0
@@ -27,6 +25,8 @@ module cpu_6502 #(
     input [2:0] i_debug_sel,
     output reg [7:0] o_debug_data
 );
+
+`include "cpu_6502_instructions.vh"
 
 assign o_phi2 = i_clk;
 assign o_phi1 = ~i_clk;
@@ -73,18 +73,18 @@ reg [7:0] opcode;
 reg [2:0] init_counter;
 reg [7:0] bus_data_write;
 
-alu_op_t alu_operation;
+m6502_types::alu_op_t alu_operation;
 reg [7:0] alu_result, alu_lhs, alu_rhs;
 reg alu_carry_out, alu_carry_in, alu_overflow, alu_decimal;
 
 wire init_rdy;
 assign init_rdy = operation == INIT && init_counter == INIT_CYCLES;
 
-operand_type_t addressing_mode;
+m6502_types::operand_type_t addressing_mode;
 
 reg handle_irq, handle_nmi;
 
-microinstruction_t current_microinstruction, prev_mi;
+m6502_types::microinstruction_t current_microinstruction, prev_mi;
 wire first_microinstruction = o_sync && current_microinstruction != MICRO_INIT;
 wire advance_cycle = i_rdy || !o_rw;
 wire reset_stack_read = current_microinstruction == MICRO_INIT &&
@@ -99,8 +99,8 @@ cpu_6502_ir_decoder cpu_6502_ir_decoder (
     .o_operand_type(addressing_mode)
 );
 
-microinstruction_t next_microinstruction, next2_microinstruction;
-microinstruction_t active_microinstruction, next_active_microinstruction;
+m6502_types::microinstruction_t next_microinstruction, next2_microinstruction;
+m6502_types::microinstruction_t active_microinstruction, next_active_microinstruction;
 
 cpu_6502_microcode microcode_next (
     .i_current_instruction(current_instruction),

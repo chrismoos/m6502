@@ -39,7 +39,7 @@ jobs:
         verilator --version
 
     - name: Install Python 3
-      run: sudo apt update && sudo apt install -y python3 python3-pip
+      run: sudo apt update && sudo apt install -y python3 python3-pip iverilog
 
     - name: Install OSS CAD Suite
       uses: YosysHQ/setup-oss-cad-suite@v4
@@ -73,6 +73,9 @@ jobs:
 
     - name: Install dependencies
       run: uv sync
+
+    - name: Elaborate CPU modules as separate compilation units
+      run: make test-types
 
     - name: Run tests
       run: make test

@@ -4,7 +4,8 @@ TOP    = top
 DEVICE   ?= 85k
 PIN_DEF  ?= ulx3s_v20.lpf
 
-VERILOG_SYN_FILES = top.sv $(shell find ../../rtl -name "*.sv")
+CPU_PACKAGE = ../../rtl/m6502_types.sv
+VERILOG_SYN_FILES = $(CPU_PACKAGE) top.sv $(filter-out $(CPU_PACKAGE),$(shell find ../../rtl -name "*.sv"))
 
 YOSYS    ?= yosys
 NEXTPNR  ?= nextpnr-ecp5
