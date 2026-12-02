@@ -41,6 +41,21 @@ jobs:
     - name: Install Python 3
       run: sudo apt update && sudo apt install -y python3 python3-pip
 
+    - name: Install OSS CAD Suite
+      uses: YosysHQ/setup-oss-cad-suite@v4
+      with:
+        version: '2026-12-01'
+        github-token: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Prefer the cached Verilator
+      run: |
+        echo "/usr/local/bin" >> $GITHUB_PATH
+
+    - name: Check tool versions
+      run: |
+        yosys -V
+        verilator --version
+
     - name: Install uv
       run: |
         if ! command -v uv &> /dev/null; then

@@ -11,6 +11,11 @@ Cocotb-based unit tests verify individual components:
 - **test_cpu_6502_reset.py** - Reset sequence and initialization behavior
 - **test_mcu.py** - MCU wrapper with GPIO and SK6812 peripheral tests
 - **test_bram.py** - Block RAM read/write and initialization tests
+- **test_cpu_6502_synthesis.py** - Opcode decoder and microcode against their Yosys netlists, for every input
+- **test_cpu_6502_netlist**, **test_cpu_6502_reset_netlist** - The CPU and reset tests run on the CPU's Yosys netlist instead of its RTL
+- **test_rtl_lint.py** - Rejects RTL patterns that simulate correctly but synthesize wrong, such as wildcard values in `localparam` (plain pytest)
+
+The synthesis and netlist tests are skipped without Yosys. They check that Yosys builds the same CPU that simulation tests, so run them with the Yosys version used for hardware builds. CI uses the 2026-12-01 OSS CAD Suite (Yosys 0.71).
 
 ### Functional Test (Klaus Dormann)
 The Klaus Dormann 6502 functional test is a comprehensive validation suite that exercises the entire 6502 instruction set in realistic scenarios:

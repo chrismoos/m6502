@@ -1,8 +1,8 @@
 `include "cpu_6502_instructions.vh"
 
 module cpu_6502 #(
-    START_PC_ENABLED = 0,
-    START_PC = 0
+    parameter START_PC_ENABLED = 0,
+    parameter START_PC = 0
 ) (
     input i_clk,
     output o_phi1,
@@ -214,11 +214,11 @@ always @(negedge i_clk or negedge i_reset_n) begin
             end
             else begin
                 priority casez (opcode)
-                OPCODE_TYPE_STA, OPCODE_PHA: bus_data_write <= register_acc;
+                `OPCODE_TYPE_STA, OPCODE_PHA: bus_data_write <= register_acc;
                 OPCODE_PHP: bus_data_write <= {status_negative, status_overflow, 1'b1, 1'b1, status_decimal,
                                 status_interrupt, status_zero, status_carry};
-                OPCODE_TYPE_STX: bus_data_write <= register_x;
-                OPCODE_TYPE_STY: bus_data_write <= register_y;
+                `OPCODE_TYPE_STX: bus_data_write <= register_x;
+                `OPCODE_TYPE_STY: bus_data_write <= register_y;
                 OPCODE_BRK: begin
                     if (active_microinstruction == WRITE_SR)
                         bus_data_write <= {status_negative, status_overflow, 1'b1, 1'b1, status_decimal,
@@ -488,8 +488,8 @@ always @(negedge i_clk or negedge i_reset_n) begin
                             operation <= OP_ABSOLUTE_PAGE_CROSS;
                         else begin
                             priority casez (opcode)
-                            OPCODE_TYPE_INC, OPCODE_TYPE_DEC, OPCODE_TYPE_ROR, OPCODE_TYPE_ROL, OPCODE_TYPE_ASL,
-                            OPCODE_TYPE_LSR:
+                            `OPCODE_TYPE_INC, `OPCODE_TYPE_DEC, `OPCODE_TYPE_ROR, `OPCODE_TYPE_ROL, `OPCODE_TYPE_ASL,
+                            `OPCODE_TYPE_LSR:
                                 operation <= OP_ABSOLUTE_PAGE_CROSS;
                             default: begin
                                 current_microinstruction <= next_active_microinstruction;
@@ -584,7 +584,7 @@ always @(negedge i_clk) begin
                 OPCODE_PLP, OPCODE_PLA: begin
                     // no updates
                 end
-                OPCODE_TYPE_BRANCH: begin
+                `OPCODE_TYPE_BRANCH: begin
                     // noop
                 end
                 OPCODE_TAX: register_x <= register_acc;
@@ -596,11 +596,11 @@ always @(negedge i_clk) begin
                 OPCODE_INX, OPCODE_DEX: register_x <= alu_result;
                 OPCODE_INY, OPCODE_DEY: register_y <= alu_result;
                 OPCODE_ASL_ACC, OPCODE_LSR_ACC, OPCODE_ROL_ACC, OPCODE_ROR_ACC: register_acc <= alu_result;
-                OPCODE_TYPE_LDA: register_acc <= i_bus_data;
-                OPCODE_TYPE_LDX: register_x <= i_bus_data;
-                OPCODE_TYPE_LDY: register_y <= i_bus_data;
-                OPCODE_TYPE_ADC, OPCODE_TYPE_AND, OPCODE_TYPE_ORA,
-                OPCODE_TYPE_EOR, OPCODE_TYPE_SBC:
+                `OPCODE_TYPE_LDA: register_acc <= i_bus_data;
+                `OPCODE_TYPE_LDX: register_x <= i_bus_data;
+                `OPCODE_TYPE_LDY: register_y <= i_bus_data;
+                `OPCODE_TYPE_ADC, `OPCODE_TYPE_AND, `OPCODE_TYPE_ORA,
+                `OPCODE_TYPE_EOR, `OPCODE_TYPE_SBC:
                     register_acc <= alu_result;
                 default: ;
                 endcase
@@ -633,7 +633,7 @@ always @(negedge i_clk) begin
                 status_interrupt <= 1;
 
             priority casez (opcode)
-            OPCODE_TYPE_BRANCH: begin
+            `OPCODE_TYPE_BRANCH: begin
             end
             OPCODE_PLP, OPCODE_JSR: begin
                 // no updates
@@ -670,12 +670,12 @@ always @(negedge i_clk) begin
                 status_negative <= alu_result[7];
                 status_zero <= alu_result == 0;
             end
-            OPCODE_TYPE_BIT: begin
+            `OPCODE_TYPE_BIT: begin
                 status_negative <= i_bus_data[7];
                 status_overflow <= i_bus_data[6];
                 status_zero <= alu_result == 0;
             end
-            OPCODE_TYPE_CMP, OPCODE_TYPE_CPX, OPCODE_TYPE_CPY: begin
+            `OPCODE_TYPE_CMP, `OPCODE_TYPE_CPX, `OPCODE_TYPE_CPY: begin
                 status_negative <= alu_result[7];
                 status_zero <= alu_result == 0;
                 status_carry <= alu_carry_out;
@@ -685,15 +685,15 @@ always @(negedge i_clk) begin
                 status_zero <= alu_result == 0;
                 status_carry <= alu_carry_out;
             end
-            OPCODE_TYPE_AND, OPCODE_TYPE_EOR, OPCODE_TYPE_ORA: begin
+            `OPCODE_TYPE_AND, `OPCODE_TYPE_EOR, `OPCODE_TYPE_ORA: begin
                 status_negative <= alu_result[7];
                 status_zero <= alu_result == 0;
             end
-            OPCODE_TYPE_LDA, OPCODE_TYPE_LDX, OPCODE_TYPE_LDY: begin
+            `OPCODE_TYPE_LDA, `OPCODE_TYPE_LDX, `OPCODE_TYPE_LDY: begin
                 status_negative <= i_bus_data[7];
                 status_zero <= i_bus_data == 0;
             end
-            OPCODE_TYPE_ADC, OPCODE_TYPE_SBC: begin
+            `OPCODE_TYPE_ADC, `OPCODE_TYPE_SBC: begin
                 status_negative <= alu_result[7];
                 status_zero <= alu_result == 0;
                 status_carry <= alu_carry_out;
@@ -705,12 +705,12 @@ always @(negedge i_clk) begin
         end
         else if (active_microinstruction == ALU_MODIFY && advance_cycle) begin
             priority casez (opcode)
-            OPCODE_TYPE_ASL, OPCODE_TYPE_LSR, OPCODE_TYPE_ROL, OPCODE_TYPE_ROR: begin
+            `OPCODE_TYPE_ASL, `OPCODE_TYPE_LSR, `OPCODE_TYPE_ROL, `OPCODE_TYPE_ROR: begin
                 status_negative <= alu_result[7];
                 status_zero <= alu_result == 0;
                 status_carry <= alu_carry_out;
             end
-            OPCODE_TYPE_INC, OPCODE_TYPE_DEC: begin
+            `OPCODE_TYPE_INC, `OPCODE_TYPE_DEC: begin
                 status_negative <= alu_result[7];
                 status_zero <= alu_result == 0;
             end
@@ -754,8 +754,8 @@ always_comb begin
     else if (active_microinstruction == STORE) begin
         alu_lhs = i_bus_data;
         priority casez (opcode)
-        OPCODE_TYPE_INC: alu_rhs = 8'h01;
-        OPCODE_TYPE_DEC: alu_rhs = 8'hff;
+        `OPCODE_TYPE_INC: alu_rhs = 8'h01;
+        `OPCODE_TYPE_DEC: alu_rhs = 8'hff;
         default: ;
         endcase
     end
@@ -784,7 +784,7 @@ always_comb begin
             alu_rhs = 1;
             alu_carry_in = 0;
         end
-        OPCODE_TYPE_BRANCH: begin
+        `OPCODE_TYPE_BRANCH: begin
             alu_lhs = program_counter[7:0];
             alu_carry_in = 0;
             if (i_bus_data[7]) begin
@@ -793,41 +793,41 @@ always_comb begin
                 alu_rhs = i_bus_data;
             end
         end
-        OPCODE_TYPE_BIT: begin
+        `OPCODE_TYPE_BIT: begin
             alu_carry_in = 0;
             alu_lhs = register_acc;
             alu_rhs = i_bus_data;
             alu_operation = ALU_AND;
         end
-        OPCODE_TYPE_CPY: begin
+        `OPCODE_TYPE_CPY: begin
             alu_lhs = register_y;
             alu_rhs = ~i_bus_data;
             alu_carry_in = 1;
         end
-        OPCODE_TYPE_CPX: begin
+        `OPCODE_TYPE_CPX: begin
             alu_lhs = register_x;
             alu_rhs = ~i_bus_data;
             alu_carry_in = 1;
         end
-        OPCODE_TYPE_CMP: begin
+        `OPCODE_TYPE_CMP: begin
             alu_lhs = register_acc;
             alu_rhs = ~i_bus_data;
             alu_carry_in = 1;
         end
-        OPCODE_TYPE_AND: alu_operation = ALU_AND;
-        OPCODE_TYPE_ORA: alu_operation = ALU_ORA;
-        OPCODE_TYPE_EOR: alu_operation = ALU_EOR;
-        OPCODE_TYPE_ADC: begin
+        `OPCODE_TYPE_AND: alu_operation = ALU_AND;
+        `OPCODE_TYPE_ORA: alu_operation = ALU_ORA;
+        `OPCODE_TYPE_EOR: alu_operation = ALU_EOR;
+        `OPCODE_TYPE_ADC: begin
             alu_rhs = i_bus_data;
             alu_decimal = status_decimal;
         end
-        OPCODE_TYPE_SBC: begin
+        `OPCODE_TYPE_SBC: begin
             alu_rhs = ~i_bus_data;
             alu_carry_in = status_carry;
             alu_decimal = status_decimal;
             alu_operation = ALU_SBC;
         end
-        OPCODE_TYPE_ROR: begin
+        `OPCODE_TYPE_ROR: begin
             if (opcode == OPCODE_ROR_ACC)
                 alu_lhs = register_acc;
             else
@@ -836,7 +836,7 @@ always_comb begin
             alu_rhs = 0;
             alu_operation = ALU_ROR;
         end
-        OPCODE_TYPE_ROL: begin
+        `OPCODE_TYPE_ROL: begin
             if (opcode == OPCODE_ROL_ACC)
                 alu_lhs = register_acc;
             else
@@ -845,7 +845,7 @@ always_comb begin
             alu_rhs = 0;
             alu_operation = ALU_ROL;
         end
-        OPCODE_TYPE_ASL: begin
+        `OPCODE_TYPE_ASL: begin
             if (opcode == OPCODE_ASL_ACC)
                 alu_lhs = register_acc;
             else
@@ -855,7 +855,7 @@ always_comb begin
             alu_rhs = 0;
             alu_operation = ALU_ASL;
         end
-        OPCODE_TYPE_LSR: begin
+        `OPCODE_TYPE_LSR: begin
             if (opcode == OPCODE_LSR_ACC)
                 alu_lhs = register_acc;
             else
@@ -871,26 +871,26 @@ always_comb begin
     else if (active_microinstruction == ALU_MODIFY) begin
         alu_lhs = i_bus_data;
         priority casez (opcode)
-        OPCODE_TYPE_INC: alu_rhs = 1;
-        OPCODE_TYPE_DEC: begin
+        `OPCODE_TYPE_INC: alu_rhs = 1;
+        `OPCODE_TYPE_DEC: begin
             alu_rhs = 8'hff;
         end
-        OPCODE_TYPE_ROR: begin
+        `OPCODE_TYPE_ROR: begin
             alu_rhs = 0;
             alu_operation = ALU_ROR;
             alu_carry_in = status_carry;
         end
-        OPCODE_TYPE_ROL: begin
+        `OPCODE_TYPE_ROL: begin
             alu_rhs = 0;
             alu_operation = ALU_ROL;
             alu_carry_in = status_carry;
         end
-        OPCODE_TYPE_ASL: begin
+        `OPCODE_TYPE_ASL: begin
             alu_carry_in = 0;
             alu_rhs = 0;
             alu_operation = ALU_ASL;
         end
-        OPCODE_TYPE_LSR: begin
+        `OPCODE_TYPE_LSR: begin
             alu_carry_in = 0;
             alu_rhs = 0;
             alu_operation = ALU_LSR;

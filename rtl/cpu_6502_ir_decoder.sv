@@ -18,7 +18,7 @@ always_comb begin
     OPCODE_DEX:
         o_operand_type = IMPLIED;
 
-    OPCODE_TYPE_BRANCH:
+    `OPCODE_TYPE_BRANCH:
         o_operand_type = RELATIVE;
 
     OPCODE_JMP_ABS, OPCODE_JSR:
@@ -26,8 +26,8 @@ always_comb begin
     OPCODE_JMP_IND:
         o_operand_type = INDIRECT;
 
-    OPCODE_TYPE_ORA, OPCODE_TYPE_AND, OPCODE_TYPE_EOR, OPCODE_TYPE_ADC,
-    OPCODE_TYPE_STA, OPCODE_TYPE_LDA, OPCODE_TYPE_CMP, OPCODE_TYPE_SBC: begin
+    `OPCODE_TYPE_ORA, `OPCODE_TYPE_AND, `OPCODE_TYPE_EOR, `OPCODE_TYPE_ADC,
+    `OPCODE_TYPE_STA, `OPCODE_TYPE_LDA, `OPCODE_TYPE_CMP, `OPCODE_TYPE_SBC: begin
         case (instruction_mode)
             3'b000: o_operand_type = INDEX_X_INDIRECT;
             3'b001: o_operand_type = ZP;
@@ -40,7 +40,7 @@ always_comb begin
         endcase
     end
 
-    OPCODE_TYPE_ASL, OPCODE_TYPE_ROL, OPCODE_TYPE_LSR, OPCODE_TYPE_ROR: begin
+    `OPCODE_TYPE_ASL, `OPCODE_TYPE_ROL, `OPCODE_TYPE_LSR, `OPCODE_TYPE_ROR: begin
         case (instruction_mode)
             3'b001: o_operand_type = ZP;
             3'b010: o_operand_type = ACCUMULATOR;
@@ -51,7 +51,7 @@ always_comb begin
         endcase
     end
 
-    OPCODE_TYPE_DEC, OPCODE_TYPE_INC: begin
+    `OPCODE_TYPE_DEC, `OPCODE_TYPE_INC: begin
         case (instruction_mode)
             3'b001: o_operand_type = ZP;
             3'b011: o_operand_type = ABSOLUTE;
@@ -61,7 +61,7 @@ always_comb begin
         endcase
     end
 
-    OPCODE_TYPE_STX: begin
+    `OPCODE_TYPE_STX: begin
         case (instruction_mode)
             3'b001: o_operand_type = ZP;
             3'b011: o_operand_type = ABSOLUTE;
@@ -70,7 +70,7 @@ always_comb begin
         endcase
     end
 
-    OPCODE_TYPE_LDX: begin
+    `OPCODE_TYPE_LDX: begin
         case (instruction_mode)
             3'b000: o_operand_type = IMMEDIATE;
             3'b001: o_operand_type = ZP;
@@ -81,7 +81,7 @@ always_comb begin
         endcase
     end
 
-    OPCODE_TYPE_BIT: begin
+    `OPCODE_TYPE_BIT: begin
         case (instruction_mode)
             3'b001: o_operand_type = ZP;
             3'b011: o_operand_type = ABSOLUTE;
@@ -89,7 +89,7 @@ always_comb begin
         endcase
     end
 
-    OPCODE_TYPE_STY: begin
+    `OPCODE_TYPE_STY: begin
         case (instruction_mode)
             3'b001: o_operand_type = ZP;
             3'b011: o_operand_type = ABSOLUTE;
@@ -98,7 +98,7 @@ always_comb begin
         endcase
     end
 
-    OPCODE_TYPE_LDY: begin
+    `OPCODE_TYPE_LDY: begin
         case (instruction_mode)
             3'b000: o_operand_type = IMMEDIATE;
             3'b001: o_operand_type = ZP;
@@ -109,7 +109,7 @@ always_comb begin
         endcase
     end
 
-    OPCODE_TYPE_CPY, OPCODE_TYPE_CPX: begin
+    `OPCODE_TYPE_CPY, `OPCODE_TYPE_CPX: begin
         case (instruction_mode)
             3'b000: o_operand_type = IMMEDIATE;
             3'b001: o_operand_type = ZP;

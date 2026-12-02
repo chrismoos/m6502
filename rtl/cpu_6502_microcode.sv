@@ -135,7 +135,7 @@ always_comb begin
             default: ;
             endcase
         end
-        OPCODE_TYPE_BRANCH: begin
+        `OPCODE_TYPE_BRANCH: begin
             case (i_current_microinstruction)
             START: o_next_microinstruction = MAYBE_BRANCH;
             MAYBE_BRANCH: o_next_microinstruction = MICRO_EXECUTE;
@@ -143,10 +143,10 @@ always_comb begin
             default: ;
             endcase
         end
-        OPCODE_TYPE_LDA, OPCODE_TYPE_LDX, OPCODE_TYPE_LDY,
-        OPCODE_TYPE_AND, OPCODE_TYPE_ORA, OPCODE_TYPE_EOR,
-        OPCODE_TYPE_ADC, OPCODE_TYPE_SBC, OPCODE_TYPE_CMP,
-        OPCODE_TYPE_CPX, OPCODE_TYPE_CPY, OPCODE_TYPE_BIT: begin
+        `OPCODE_TYPE_LDA, `OPCODE_TYPE_LDX, `OPCODE_TYPE_LDY,
+        `OPCODE_TYPE_AND, `OPCODE_TYPE_ORA, `OPCODE_TYPE_EOR,
+        `OPCODE_TYPE_ADC, `OPCODE_TYPE_SBC, `OPCODE_TYPE_CMP,
+        `OPCODE_TYPE_CPX, `OPCODE_TYPE_CPY, `OPCODE_TYPE_BIT: begin
             case (i_current_microinstruction)
             START: o_next_microinstruction = LOAD;
             LOAD: o_next_microinstruction = MICRO_EXECUTE;
@@ -154,7 +154,7 @@ always_comb begin
             default: ;
             endcase
         end
-        OPCODE_TYPE_INC, OPCODE_TYPE_DEC, OPCODE_TYPE_ASL, OPCODE_TYPE_LSR, OPCODE_TYPE_ROR, OPCODE_TYPE_ROL: begin
+        `OPCODE_TYPE_INC, `OPCODE_TYPE_DEC, `OPCODE_TYPE_ASL, `OPCODE_TYPE_LSR, `OPCODE_TYPE_ROR, `OPCODE_TYPE_ROL: begin
             case (i_current_microinstruction)
             START: o_next_microinstruction = LOAD;
             LOAD: o_next_microinstruction = ALU_MODIFY;
@@ -164,7 +164,7 @@ always_comb begin
             default: ;
             endcase
         end
-        OPCODE_TYPE_STA, OPCODE_TYPE_STX, OPCODE_TYPE_STY: begin
+        `OPCODE_TYPE_STA, `OPCODE_TYPE_STX, `OPCODE_TYPE_STY: begin
             case (i_current_microinstruction)
             START: o_next_microinstruction = STORE;
             STORE: o_next_microinstruction = MICRO_EXECUTE;

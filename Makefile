@@ -1,7 +1,7 @@
 .PHONY: test test-klaus clean-test
 
 test:
-	uv run pytest test/test_runner.py -s -x
+	uv run pytest test/test_rtl_lint.py test/test_runner.py -s -x
 ifndef TESTCASE
 	$(MAKE) test-klaus
 endif

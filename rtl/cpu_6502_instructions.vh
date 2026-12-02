@@ -18,7 +18,8 @@ typedef enum logic [3:0] {
 } operand_type_t;
 
 // ============================================================
-// casex patterns — use with casex(opcode)
+// casez patterns. Macros, because Yosys 0.52 to 0.71 does not match a localparam's ? digits as
+// wildcards after the first item of a casez list.
 // ============================================================
 
 // --- cc=01: ALU group — 8'baaa_xxx_01 ---
@@ -33,14 +34,14 @@ typedef enum logic [3:0] {
 //  110 | absolute,Y
 //  111 | absolute,X
 
-localparam OPCODE_TYPE_ORA = 8'b000???01;
-localparam OPCODE_TYPE_AND = 8'b001???01;
-localparam OPCODE_TYPE_EOR = 8'b010???01;
-localparam OPCODE_TYPE_ADC = 8'b011???01;
-localparam OPCODE_TYPE_STA = 8'b100???01;
-localparam OPCODE_TYPE_LDA = 8'b101???01;
-localparam OPCODE_TYPE_CMP = 8'b110???01;
-localparam OPCODE_TYPE_SBC = 8'b111???01;
+`define OPCODE_TYPE_ORA 8'b000???01
+`define OPCODE_TYPE_AND 8'b001???01
+`define OPCODE_TYPE_EOR 8'b010???01
+`define OPCODE_TYPE_ADC 8'b011???01
+`define OPCODE_TYPE_STA 8'b100???01
+`define OPCODE_TYPE_LDA 8'b101???01
+`define OPCODE_TYPE_CMP 8'b110???01
+`define OPCODE_TYPE_SBC 8'b111???01
 
 // --- cc=10: Shift/RMW group — 8'baaa_xxx_10 ---
 //
@@ -52,14 +53,14 @@ localparam OPCODE_TYPE_SBC = 8'b111???01;
 //  101 | zero page,X     (STX/LDX use zero page,Y)
 //  111 | absolute,X      (LDX uses absolute,Y)
 
-localparam OPCODE_TYPE_ASL = 8'b000???10;
-localparam OPCODE_TYPE_ROL = 8'b001???10;
-localparam OPCODE_TYPE_LSR = 8'b010???10;
-localparam OPCODE_TYPE_ROR = 8'b011???10;
-localparam OPCODE_TYPE_STX = 8'b100???10;
-localparam OPCODE_TYPE_LDX = 8'b101???10;
-localparam OPCODE_TYPE_DEC = 8'b110???10;
-localparam OPCODE_TYPE_INC = 8'b111???10;
+`define OPCODE_TYPE_ASL 8'b000???10
+`define OPCODE_TYPE_ROL 8'b001???10
+`define OPCODE_TYPE_LSR 8'b010???10
+`define OPCODE_TYPE_ROR 8'b011???10
+`define OPCODE_TYPE_STX 8'b100???10
+`define OPCODE_TYPE_LDX 8'b101???10
+`define OPCODE_TYPE_DEC 8'b110???10
+`define OPCODE_TYPE_INC 8'b111???10
 
 // --- cc=00: Control group — 8'baaa_xxx_00 ---
 //
@@ -73,15 +74,15 @@ localparam OPCODE_TYPE_INC = 8'b111???10;
 // NOTE: bbb=100 overlaps with branches, bbb=010/110 with implied ops.
 // Match branches and implied FIRST, then fall through to these.
 
-localparam OPCODE_TYPE_BIT = 8'b001???00;
-localparam OPCODE_TYPE_STY = 8'b100???00;
-localparam OPCODE_TYPE_LDY = 8'b101???00;
-localparam OPCODE_TYPE_CPY = 8'b110???00;
-localparam OPCODE_TYPE_CPX = 8'b111???00;
+`define OPCODE_TYPE_BIT 8'b001???00
+`define OPCODE_TYPE_STY 8'b100???00
+`define OPCODE_TYPE_LDY 8'b101???00
+`define OPCODE_TYPE_CPY 8'b110???00
+`define OPCODE_TYPE_CPX 8'b111???00
 
 // --- Branches — 8'bxxx_100_00 ---
 
-localparam OPCODE_TYPE_BRANCH = 8'b???10000;
+`define OPCODE_TYPE_BRANCH 8'b???10000
 
 // ============================================================
 // Individual opcodes
